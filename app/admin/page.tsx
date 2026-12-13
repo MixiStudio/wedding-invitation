@@ -62,7 +62,7 @@ export default function AdminPage() {
       if (eventError) throw eventError;
       const nextEvents = (eventData || []) as EventRow[];
       setEvents(nextEvents);
-      const activeId = selectedEventId && ids.includes(selectedEventId) ? selectedEventId : (eventId && ids.includes(eventId) ? eventId : nextEvents[0]?.id || "");
+      const activeId = selectedEventId && ids.includes(selectedEventId) ? selectedEventId : nextEvents[0]?.id || "";
       setEventId(activeId);
       if (!activeId) { setRsvps([]); setGuests([]); return; }
       const [rsvpResult, guestResult] = await Promise.all([
@@ -75,7 +75,7 @@ export default function AdminPage() {
       setGuests((guestResult.data || []) as GuestRow[]);
     } catch (err) { setError(messageOf(err)); }
     finally { setBusy(false); }
-  }, [eventId]);
+  }, []);
 
   useEffect(() => {
     if (!supabase) { setError("Konfigurasi Supabase belum tersedia."); setSessionReady(true); return; }
