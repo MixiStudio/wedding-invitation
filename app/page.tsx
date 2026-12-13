@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useMemo,useState} from "react";
+import {useEffect,useMemo,useRef,useState} from "react";
 import {CalendarDays,MapPin,MessageCircle,ChevronDown,X,Monitor,Smartphone,Music2,VolumeX} from "lucide-react";
 import {getSupabase} from "@/lib/supabase";
 type Ev={id:string;groom_name:string;bride_name:string;event_date:string;venue_name:string;venue_address:string;maps_url:string};
