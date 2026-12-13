@@ -1478,6 +1478,12 @@
       }
     }
     loadWeddingData();
+    const rsvpRealtime = db.channel("raka-nadia-rsvp-feed")
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "rsvps",
+        filter: weddingEventId ? `event_id=eq.${weddingEventId}` : undefined
+      }, () => loadWeddingData())
+      .subscribe();
 
     // RSVP Submit — save directly to Supabase
     document.getElementById("rsvpForm").addEventListener("submit", async (e) => {
