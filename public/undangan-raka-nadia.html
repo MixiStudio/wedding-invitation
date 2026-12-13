@@ -1248,9 +1248,9 @@
         <!-- Buku ucapan dari Supabase -->
         <div class="wishes-panel">
           <div class="wishes-stats">
-            <span>Hadir: <strong id="statPresent">2</strong></span>
+            <span>Hadir: <strong id="statPresent">0</strong></span>
             <span>Berhalangan: <strong id="statAbsent">0</strong></span>
-            <span>Ucapan: <strong id="statTotal">2</strong></span>
+            <span>Ucapan: <strong id="statTotal">0</strong></span>
           </div>
           <div id="wishesList"></div>
         </div>
@@ -1477,13 +1477,25 @@
         showToast("Data ucapan belum dapat dimuat.");
       }
     }
-    loadWeddingData();
-    const rsvpRealtime = db.channel("raka-nadia-rsvp-feed")
-      .on("postgres_changes", {
-        event: "*", schema: "public", table: "rsvps",
-        filter: weddingEventId ? `event_id=eq.${weddingEventId}` : undefined
-      }, () => loadWeddingData())
-      .subscribe();
+    // Muat event terlebih dahulu, baru pasang listener realtime dengan filter event_id.
+    async function initializeWeddingData() {
+      await loadWeddingData();
+      if (!weddingEventId) return;
+
+      db.channel("raka-nadia-rsvp-feed")
+        .on("postgres_changes", {
+          event: "*",
+          schema: "public",
+          table: "rsvps",
+          filter: `event_id=eq.${weddingEventId}`
+        }, () => loadWeddingData())
+        .subscribe((status) => {
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            console.error("Supabase Realtime status:", status);
+          }
+        });
+    }
+    initializeWeddingData();
 
     // RSVP Submit — save directly to Supabase
     document.getElementById("rsvpForm").addEventListener("submit", async (e) => {
