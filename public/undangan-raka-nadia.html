@@ -1245,7 +1245,7 @@
           </div>
         </form>
 
-        <!-- Simulated Supabase Live Guestbook -->
+        <!-- Buku ucapan dari Supabase -->
         <div class="wishes-panel">
           <div class="wishes-stats">
             <span>Hadir: <strong id="statPresent">2</strong></span>
@@ -1313,22 +1313,14 @@
 
   <div id="toast" class="toast"></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
+    const SUPABASE_URL = "https://vmepllkjubutcfswivmr.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_3QuT1s_UTjNK8YOWJDCReA_Dzqd6eMn";
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    let weddingEventId = null;
     const state = {
-      wishes: [
-        {
-          name: "Dimas & Tari",
-          status: "Hadir",
-          prefs: ["Indonesian Heritage"],
-          message: "Selamat menempuh hidup baru Raka dan Nadia! Semoga sakinah, mawaddah, warahmah selamanya."
-        },
-        {
-          name: "Ibu Ratna Kusuma",
-          status: "Hadir",
-          prefs: ["Mocktail & Teh"],
-          message: "Doa terbaik untuk kedua mempelai, semoga menjadi keluarga yang penuh berkah."
-        }
-      ],
+      wishes: [],
       musicOn: false,
       audioCtx: null,
       musicTimer: null
@@ -1464,51 +1456,61 @@
     if (!guestDisplay.textContent.trim() || guestDisplay.textContent.indexOf('<?=') !== -1) {
       guestDisplay.textContent = 'Tamu Undangan';
     }
-    if (typeof google !== 'undefined' && google.script && google.script.run) {
-      google.script.run.withSuccessHandler(function(list) {
-        if (Array.isArray(list) && list.length) {
-          state.wishes = list;
-          renderWishes();
-        }
-      }).getRsvps();
-    } else {
-      renderWishes();
-    }
-
-    // RSVP Submit (simulates Supabase insert)
-    document.getElementById("rsvpForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const name = rsvpNameInput.value.trim();
-      if (!name) {
-        showToast("Mohon isi nama lengkap Anda.");
-        return;
-      }
-      const status = document.querySelector('input[name="attendance"]:checked').value;
-      const prefs = Array.from(document.querySelectorAll('input[name="pref"]:checked')).map((c) => c.value);
-      const message = document.getElementById("rsvpWish").value.trim();
-
-      const entry = { name, status, prefs, message };
-      if (typeof google !== 'undefined' && google.script && google.script.run) {
-        const btn = e.target.querySelector('button[type="submit"]');
-        if (btn) { btn.disabled = true; btn.textContent = "Menyimpan..."; }
-        google.script.run
-          .withSuccessHandler(function(updated) {
-            state.wishes = updated;
-            renderWishes();
-            e.target.reset();
-            if (btn) { btn.disabled = false; btn.textContent = "Kirim Konfirmasi"; }
-            showToast("Konfirmasi RSVP tersimpan!");
-          })
-          .withFailureHandler(function() {
-            if (btn) { btn.disabled = false; btn.textContent = "Kirim Konfirmasi"; }
-            showToast("Gagal menyimpan, coba lagi.");
-          })
-          .saveRsvp(entry);
-      } else {
-        state.wishes.unshift(entry);
+    async function loadWeddingData() {
+      try {
+        const { data: event, error: eventError } = await db
+          .from("wedding_events").select("id").eq("slug", "raka-nadia").single();
+        if (eventError) throw eventError;
+        weddingEventId = event.id;
+        const { data, error } = await db.from("rsvps")
+          .select("id,guest_name,attendance,wish_message,created_at")
+          .eq("event_id", weddingEventId).order("created_at", { ascending: false }).limit(100);
+        if (error) throw error;
+        state.wishes = (data || []).map(row => ({
+          name: row.guest_name,
+          status: row.attendance,
+          message: row.wish_message || ""
+        }));
         renderWishes();
+      } catch (error) {
+        console.error("Supabase load RSVP:", error);
+        showToast("Data ucapan belum dapat dimuat.");
+      }
+    }
+    loadWeddingData();
+
+    // RSVP Submit — save directly to Supabase
+    document.getElementById("rsvpForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('button[type="submit"]');
+      const name = rsvpNameInput.value.trim();
+      if (!name) { showToast("Mohon isi nama lengkap Anda."); return; }
+      if (!weddingEventId) { showToast("Koneksi database belum siap. Coba lagi."); return; }
+      const status = document.querySelector('input[name="attendance"]:checked')?.value;
+      const prefs = Array.from(document.querySelectorAll('input[name="pref"]:checked')).map(c => c.value);
+      const message = document.getElementById("rsvpWish").value.trim();
+      btn.disabled = true;
+      const originalLabel = btn.textContent;
+      btn.textContent = "Menyimpan...";
+      try {
+        const { error } = await db.from("rsvps").insert({
+          event_id: weddingEventId,
+          guest_name: name,
+          attendance: status,
+          pax_count: 1,
+          meal_preferences: prefs,
+          wish_message: message || null
+        });
+        if (error) throw error;
         e.target.reset();
-        showToast("Konfirmasi RSVP tersimpan!");
+        await loadWeddingData();
+        showToast("Konfirmasi RSVP berhasil disimpan!");
+      } catch (error) {
+        console.error("Supabase RSVP insert:", error);
+        showToast("Gagal menyimpan RSVP. Silakan coba lagi.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = originalLabel;
       }
     });
 
